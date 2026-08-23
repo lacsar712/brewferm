@@ -36,9 +36,12 @@ func (f *FermentFSM) State() FermentState { return f.state }
 func (f *FermentFSM) Dispatch(ctx context.Context, event string) (FermentState, error) {
 	next, ok := allowedFerment(f.state, event)
 	if !ok {
-		if f.hooks != nil {
-			_ = f.hooks.RunAfter(ctx, f.state, f.state, event)
-		}
+		// Illegal transition: state is unchanged, so no after-hooks (which may
+		// carry side-effects like coolant valve pulses) may run. Returning here
+		// before any hook execution prevents spuriously actuating valves while
+		// the tank status line still reads idle (e.g. during shift-change gaps
+		// where no operator valve command was issued).
+		_ = ctx
 		return f.state, fmt.Errorf("%s from %s: %w", event, f.state, ErrIllegalFermentTransition)
 	}
 	from := f.state
