@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>brewferm HMI</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header><h1>brewferm Tank Control</h1></header>
+  <main>
+    <section id="status" class="panel">
+      <h2>Tank Status</h2>
+      <dl id="telemetry"></dl>
+    </section>
+    <section id="alarms" class="panel">
+      <h2>Alarms</h2>
+      <ul id="alarm-list"></ul>
+    </section>
+    <section id="zones" class="panel">
+      <h2>Cooling Zones</h2>
+      <table id="zone-table"><thead><tr><th>Zone</th><th>Flow</th><th>Target C</th></tr></thead><tbody></tbody></table>
+    </section>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>
