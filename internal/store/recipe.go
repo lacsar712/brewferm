@@ -17,7 +17,10 @@ type RecipeSnapshot struct {
 
 func CloneRecipeSnapshot(s RecipeSnapshot) RecipeSnapshot {
 	out := RecipeSnapshot{ID: s.ID}
-	out.Steps = s.Steps
+	if len(s.Steps) > 0 {
+		out.Steps = make([]RecipeStepSnapshot, len(s.Steps))
+		copy(out.Steps, s.Steps)
+	}
 	return out
 }
 
