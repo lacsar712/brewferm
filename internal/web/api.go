@@ -45,7 +45,12 @@ func (a *API) handleRecipes(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) handleTempBand(w http.ResponseWriter, r *http.Request) {
 	if err := a.ctrl.CheckTempBand(a.ctrl.Telemetry()["target_c"].(float64) + 20); err != nil {
-		jsonResponse(w, http.StatusConflict, map[string]string{"error": "update failed"})
+		body := map[string]string{"error": "update failed"}
+		if code, ok := classifyTempError(err); ok {
+			body["category"] = code
+			body["detail"] = "temperature out of band"
+		}
+		jsonResponse(w, http.StatusConflict, body)
 		return
 	}
 	jsonResponse(w, http.StatusOK, map[string]string{"status": "ok"})
