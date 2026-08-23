@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/lacsar712/brewferm/internal/clock"
+	"github.com/lacsar712/brewferm/internal/model"
 )
 
 type CoolantRamp struct {
@@ -30,6 +31,12 @@ func (r *CoolantRamp) Ramp(ctx context.Context, target float64, apply func(float
 	}
 	cur := 0.0
 	for cur < target {
+		select {
+		case <-ctx.Done():
+			r.cur = cur
+			return model.Wrap("coolant", "ramp", context.Cause(ctx))
+		default:
+		}
 		cur += step
 		if cur > target {
 			cur = target
