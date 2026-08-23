@@ -14,7 +14,7 @@ func (a *App) ExecutePlan(ctx context.Context, plan FermentPlan) error {
 	if a.scheduler == nil {
 		return nil
 	}
-	return a.scheduler.InstallFermentPlanCtx(context.Background(), clock.FermentPlan{PlanSteps: plan.PlanSteps}, "ferment-plan")
+	return a.scheduler.InstallFermentPlanCtx(ctx, clock.FermentPlan{PlanSteps: plan.PlanSteps}, "ferment-plan")
 }
 
 func (a *App) FermentStepsDone() int {
