@@ -28,10 +28,14 @@ type App struct {
 	co2       *ferment.CO2Controller
 	profile   *ferment.Profile
 	executor  *recipe.Executor
+	planner   *recipe.TransitionPlanner
 	guard     *interlock.Guard
 	lock      *interlock.ValveLock
 	valves    *cooling.ValveActuator
 	router    *cooling.RouteTable
+	glycolRouter *cooling.GlycolRouter
+	balancer  *ferment.ThermalBalancer
+	holdSched *ferment.MashHoldScheduler
 	alarms    []model.AlarmEvent
 }
 
@@ -59,14 +63,20 @@ func New(cfg config.Config) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
+	planner, err := recipe.NewTransitionPlanner(clk, rec, recipe.DefaultStageTransitions())
+	if err != nil {
+		return nil, err
+	}
+	routes := cooling.DefaultGlycolRoutes(cfg.ZoneCount)
 	a := &App{
 		cfg: cfg, clk: clk, mem: mem, sched: store.NewScheduleStore(mem),
 		plant: plant, zones: zones, co2: ferment.NewCO2Controller(cfg.CO2MinPSI, cfg.CO2MaxPSI),
-		profile: ferment.NewProfile(tankID), executor: exec,
+		profile: ferment.NewProfile(tankID), executor: exec, planner: planner,
 		lock: interlock.NewValveLock(clk.Now),
-		router: cooling.NewRouteTable([]model.GlycolRoute{
-			{From: "zone-1", To: "zone-2", Valve: "v-glycol", Priority: 10},
-		}),
+		router: cooling.NewRouteTable(routes),
+		glycolRouter: cooling.NewGlycolRouter(routes),
+		balancer: ferment.NewThermalBalancer(cfg.DefaultFlowLPM, cfg.FlowTolerancePct, 1.5),
+		holdSched: ferment.NewMashHoldScheduler(clk),
 	}
 	a.valves = cooling.NewValveActuator(a.lock)
 	a.guard = interlock.NewGuard(
@@ -76,6 +86,7 @@ func New(cfg config.Config) (*App, error) {
 	a.tankFSM = fsm.NewTankFSM(tankID, a.onTankTransition)
 	a.co2FSM = fsm.NewCO2FSM()
 	a.plant.Coordinator().Register(model.PumpID("pump-1"))
+	a.armMashFermentHolds(a.cfg.FermentTargetC)
 	a.persistSnapshot(tankID)
 	return a, nil
 }
@@ -139,15 +150,17 @@ func (a *App) RunOnce(ctx context.Context) error {
 	if err := a.plant.ValidateFlows(ctx); err != nil {
 		return err
 	}
+	if err := a.orchestrateStage(ctx); err != nil {
+		return err
+	}
+	if err := a.routeAllZones(ctx); err != nil {
+		return err
+	}
 	stage, _ := a.executor.CurrentStage()
-	a.co2.SetTarget(stage.CO2PSI)
-	a.co2.Observe(stage.CO2PSI)
-	a.plant.Sensors().RecordTemp("probe-1", stage.TargetC)
-	a.profile.Append(a.clk.Now(), stage.TargetC, stage.CO2PSI, stage.ID)
+	a.plant.ArmHold(ferment.NewWindow(a.clk.Now(), time.Duration(a.cfg.ThermalHoldMinutes)*time.Minute, stage.TargetC))
 	if err := a.tankFSM.Apply(ctx, "diacetyl"); err != nil {
 		return err
 	}
-	a.plant.ArmHold(ferment.NewWindow(a.clk.Now(), time.Duration(a.cfg.ThermalHoldMinutes)*time.Minute, stage.TargetC))
 	if err := a.tankFSM.Apply(ctx, "crash"); err != nil {
 		return err
 	}
@@ -183,7 +196,8 @@ func (a *App) Telemetry() map[string]interface{} {
 	return map[string]interface{}{
 		"tank": a.cfg.TankID, "state": a.tankFSM.State(), "co2_psi": a.co2.Actual(),
 		"hold_active": a.plant.HoldActive(), "stage": stage.ID, "target_c": stage.TargetC,
-		"temps": a.plant.Sensors().AllTemps(),
+		"temps": a.plant.Sensors().AllTemps(), "thermal_spread": a.ThermalSpread(),
+		"stage_progress": a.StageProgress(), "hold_kind": string(a.HoldKind()),
 	}
 }
 
