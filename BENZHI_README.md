@@ -1,6 +1,6 @@
-# HookRelay
+# brewferm
 
-Signed ingress + reliable outbound webhook delivery (retry, circuit breaker, rate limit, DLQ, replay).
+brewferm 是一套啤酒发酵罐工业过程控制系统，用于糖化冷夹套、CO2 通气排气、配方阶段执行与 Web HMI。
 
 ## Requirements
 
